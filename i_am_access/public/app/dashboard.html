@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — IAM Console</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="content">
+    <div class="cards" id="stat-cards">
+      <div class="loading">Loading summary…</div>
+    </div>
+
+    <div class="grid-2" style="margin-top:24px;">
+      <div class="panel" style="margin-top:0;">
+        <div class="panel-head"><h2>Users by role</h2></div>
+        <div class="panel-body" id="roles-body"><div class="loading">Loading…</div></div>
+      </div>
+
+      <div class="panel" style="margin-top:0;">
+        <div class="panel-head">
+          <h2>Recent activity</h2>
+          <div class="spacer"></div>
+          <a href="audit_logs.html" class="btn btn-ghost btn-sm">View all</a>
+        </div>
+        <div class="panel-body" style="padding:0;">
+          <table>
+            <thead><tr><th>Event</th><th>When</th></tr></thead>
+            <tbody id="audit-body"><tr><td colspan="2" class="loading">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      if (!App.requireAuth()) return;
+      App.renderShell("dashboard", "Dashboard");
+
+      // ---- Summary cards ----
+      window.api.get("/dashboard/summary").then(function (s) {
+        var cards = [
+          { label: "Total users",       value: s.total_users },
+          { label: "Active today",      value: s.active_today, cls: "ok" },
+          { label: "Absences today",    value: s.absences_today },
+          { label: "Failed logins (24h)", value: s.failed_logins_24h, cls: (s.failed_logins_24h > 0 ? "danger" : "") }
+        ];
+        document.getElementById("stat-cards").innerHTML = cards.map(function (c) {
+          return '<div class="card stat"><div class="label">' + App.escapeHtml(c.label) + "</div>" +
+            '<div class="value ' + (c.cls || "") + '">' + (c.value == null ? "—" : c.value) + "</div></div>";
+        }).join("");
+
+        // ---- Users by role ----
+        var byRole = s.users_by_role || {};
+        var keys = Object.keys(byRole);
+        var rolesBody = document.getElementById("roles-body");
+        if (!keys.length) {
+          rolesBody.innerHTML = '<div class="empty">No role data.</div>';
+        } else {
+          rolesBody.innerHTML = '<table><tbody>' + keys.map(function (k) {
+            return "<tr><td>" + App.titleize(k) + '</td><td style="text-align:right;font-weight:700;">' +
+              App.escapeHtml(String(byRole[k])) + "</td></tr>";
+          }).join("") + "</tbody></table>";
+        }
+      }).catch(function (err) {
+        document.getElementById("stat-cards").innerHTML =
+          '<div class="card"><div class="empty">Failed to load summary.</div></div>';
+        document.getElementById("roles-body").innerHTML = '<div class="empty">—</div>';
+        App.errorToast(App.describeError(err));
+      });
+
+      // ---- Recent audit activity ----
+      window.api.get("/audit_logs?per_page=8&page=1").then(function (resp) {
+        var rows = (resp && (resp.audit_logs || resp.data || resp.records)) || [];
+        if (!Array.isArray(rows)) rows = [];
+        var tbody = document.getElementById("audit-body");
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="2" class="empty">No recent activity.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(function (r) {
+          return "<tr><td>" + App.eventBadge(r.event_type) + "</td>" +
+            '<td class="muted">' + App.timeAgo(r.occurred_at || r.created_at) + "</td></tr>";
+        }).join("");
+      }).catch(function () {
+        document.getElementById("audit-body").innerHTML =
+          '<tr><td colspan="2" class="empty">Failed to load.</td></tr>';
+      });
+    })();
+  </script>
+</body>
+</html>

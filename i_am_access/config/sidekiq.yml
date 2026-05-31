@@ -1,0 +1,8 @@
+:concurrency: 5
+:max_retries: 10
+
+:queues:
+  - [critical, 4]
+  - [default, 3]
+  - [mailers, 2]
+  - [low, 1]

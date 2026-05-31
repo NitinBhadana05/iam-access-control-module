@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audit Log — IAM Console</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="content">
+    <div class="panel" style="margin-top:0;">
+      <div class="panel-head">
+        <h2>Audit log</h2>
+        <div class="spacer"></div>
+        <a class="btn btn-ghost btn-sm" id="export-csv" href="#">Export CSV</a>
+      </div>
+
+      <div class="panel-body">
+        <div class="filters">
+          <div class="field">
+            <label>User ID</label>
+            <input id="f-user" type="text" placeholder="e.g. 42">
+          </div>
+          <div class="field">
+            <label>Event type</label>
+            <select id="f-event">
+              <option value="">All events</option>
+              <option value="login.success">login.success</option>
+              <option value="login.failure">login.failure</option>
+              <option value="account.locked">account.locked</option>
+              <option value="permission.denied">permission.denied</option>
+              <option value="user.invited">user.invited</option>
+              <option value="user.deactivated">user.deactivated</option>
+              <option value="role.updated">role.updated</option>
+              <option value="password.reset">password.reset</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>From</label>
+            <input id="f-from" type="date">
+          </div>
+          <div class="field">
+            <label>To</label>
+            <input id="f-to" type="date">
+          </div>
+          <button class="btn btn-ghost btn-sm" id="apply-filters">Apply</button>
+          <button class="btn btn-ghost btn-sm" id="clear-filters">Clear</button>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Event</th><th>User</th><th>IP address</th><th>Details</th><th>When</th></tr>
+        </thead>
+        <tbody id="audit-body"><tr><td colspan="5" class="loading">Loading…</td></tr></tbody>
+      </table>
+
+      <div class="pagination">
+        <span id="page-info">—</span>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" id="prev-btn" disabled>Previous</button>
+        <button class="btn btn-ghost btn-sm" id="next-btn" disabled>Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      if (!App.requireAuth()) return;
+      App.renderShell("audit_logs", "Audit Log");
+
+      var state = { page: 1, per_page: 25, total_pages: 1 };
+      var body = document.getElementById("audit-body");
+      var pageInfo = document.getElementById("page-info");
+      var prevBtn = document.getElementById("prev-btn");
+      var nextBtn = document.getElementById("next-btn");
+
+      function buildQuery() {
+        var p = new URLSearchParams();
+        p.set("page", state.page);
+        p.set("per_page", state.per_page);
+        var u = document.getElementById("f-user").value.trim();
+        var e = document.getElementById("f-event").value;
+        var from = document.getElementById("f-from").value;
+        var to = document.getElementById("f-to").value;
+        if (u) p.set("user_id", u);
+        if (e) p.set("event_type", e);
+        if (from) p.set("from", from);
+        if (to) p.set("to", to);
+        return p.toString();
+      }
+
+      function metaText(r) {
+        if (!r.metadata || typeof r.metadata !== "object") return "—";
+        var keys = Object.keys(r.metadata);
+        if (!keys.length) return "—";
+        return keys.map(function (k) { return k + "=" + r.metadata[k]; }).join(", ");
+      }
+
+      function load() {
+        body.innerHTML = '<tr><td colspan="5" class="loading">Loading…</td></tr>';
+        window.api.get("/audit_logs?" + buildQuery()).then(function (resp) {
+          var rows = (resp && (resp.audit_logs || resp.data || resp.records)) || [];
+          if (!Array.isArray(rows)) rows = [];
+          var meta = (resp && resp.meta) || {};
+          state.total_pages = meta.total_pages || 1;
+          state.page = meta.current_page || state.page;
+
+          if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="5" class="empty">No audit entries match these filters.</td></tr>';
+          } else {
+            body.innerHTML = rows.map(function (r) {
+              return "<tr>" +
+                "<td>" + App.eventBadge(r.event_type) + "</td>" +
+                "<td>" + App.escapeHtml(r.user_email || (r.user_id != null ? "#" + r.user_id : "system")) + "</td>" +
+                '<td class="mono">' + App.escapeHtml(r.ip_address || "—") + "</td>" +
+                '<td class="muted">' + App.escapeHtml(metaText(r)) + "</td>" +
+                '<td class="muted">' + App.formatDate(r.occurred_at || r.created_at) + "</td>" +
+              "</tr>";
+            }).join("");
+          }
+          var total = meta.total_count != null ? meta.total_count : rows.length;
+          pageInfo.textContent = "Page " + state.page + " of " + state.total_pages + " · " + total + " events";
+          prevBtn.disabled = state.page <= 1;
+          nextBtn.disabled = state.page >= state.total_pages;
+        }).catch(function (err) {
+          body.innerHTML = '<tr><td colspan="5" class="empty">Failed to load audit log.</td></tr>';
+          App.errorToast(App.describeError(err));
+        });
+      }
+
+      prevBtn.addEventListener("click", function () { if (state.page > 1) { state.page--; load(); } });
+      nextBtn.addEventListener("click", function () { if (state.page < state.total_pages) { state.page++; load(); } });
+      document.getElementById("apply-filters").addEventListener("click", function () { state.page = 1; load(); });
+      document.getElementById("clear-filters").addEventListener("click", function () {
+        document.getElementById("f-user").value = "";
+        document.getElementById("f-event").value = "";
+        document.getElementById("f-from").value = "";
+        document.getElementById("f-to").value = "";
+        state.page = 1; load();
+      });
+
+      document.getElementById("export-csv").addEventListener("click", function (e) {
+        e.preventDefault();
+        window.api.get("/audit_logs.csv?" + buildQuery(), { headers: { "Accept": "text/csv" } }).then(function (csv) {
+          var blob = new Blob([csv], { type: "text/csv" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url; a.download = "audit_logs.csv";
+          document.body.appendChild(a); a.click(); a.remove();
+          URL.revokeObjectURL(url);
+        }).catch(function (err) { App.errorToast(App.describeError(err)); });
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — IAM Console</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <form class="auth-card" id="login-form" autocomplete="on">
+      <div class="brand"><span class="logo">I</span><h1>IAM Console</h1></div>
+      <p class="subtitle">Sign in to manage identity &amp; access for your school.</p>
+
+      <div class="inline-error" id="login-error"></div>
+
+      <div class="field">
+        <label for="tenant_slug">School identifier</label>
+        <input id="tenant_slug" name="tenant_slug" type="text" placeholder="e.g. greenwood-high" required autofocus>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" placeholder="you@school.edu" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="••••••••" required>
+      </div>
+
+      <button class="btn btn-block" type="submit" id="submit-btn">Sign in</button>
+
+      <p class="subtitle" style="margin-top:18px; text-align:center;">
+        <a href="reset.html">Forgot your password?</a>
+      </p>
+    </form>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      // Already signed in? Skip to dashboard.
+      if (window.api.isAuthed()) { window.location.href = "dashboard.html"; return; }
+
+      var form = document.getElementById("login-form");
+      var errEl = document.getElementById("login-error");
+      var btn = document.getElementById("submit-btn");
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        App.hideInline(errEl);
+        btn.disabled = true;
+        btn.textContent = "Signing in…";
+
+        var slug = document.getElementById("tenant_slug").value.trim();
+        var email = document.getElementById("email").value.trim();
+        var password = document.getElementById("password").value;
+
+        window.api.login(slug, email, password)
+          .then(function () { window.location.href = "dashboard.html"; })
+          .catch(function (err) {
+            // Generic message — never disclose which field was wrong.
+            var msg = "Sign in failed. Check your details and try again.";
+            if (err && err.status === 423) {
+              msg = "This account is locked after too many failed attempts. Contact your administrator.";
+            } else if (err && err.payload && err.payload.error === "tenant_not_found") {
+              msg = "We couldn't find that school identifier.";
+            }
+            App.showInline(errEl, msg);
+            btn.disabled = false;
+            btn.textContent = "Sign in";
+          });
+      });
+    })();
+  </script>
+</body>
+</html>

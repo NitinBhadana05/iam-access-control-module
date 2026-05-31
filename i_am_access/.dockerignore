@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+log/*
+!log/.keep
+tmp/*
+!tmp/.keep
+spec
+.rspec
+README.md
+*.md
+node_modules
+.dockerignore
+Dockerfile
+docker-compose.yml

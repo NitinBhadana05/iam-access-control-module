@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Password Reset — IAM Console</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="auth-wrap">
+
+    <!-- Screen A: request a reset link -->
+    <form class="auth-card" id="request-card">
+      <div class="brand"><span class="logo">I</span><h1>Reset password</h1></div>
+      <p class="subtitle">Enter your school identifier and email. If an account exists, we'll send reset instructions.</p>
+
+      <div class="inline-ok" id="request-ok"></div>
+      <div class="inline-error" id="request-error"></div>
+
+      <div class="field">
+        <label for="r-slug">School identifier</label>
+        <input id="r-slug" type="text" placeholder="e.g. greenwood-high" required autofocus>
+      </div>
+      <div class="field">
+        <label for="r-email">Email</label>
+        <input id="r-email" type="email" placeholder="you@school.edu" required>
+      </div>
+
+      <button class="btn btn-block" type="submit" id="request-submit">Send reset link</button>
+      <p class="subtitle" style="margin-top:18px; text-align:center;"><a href="index.html">Back to sign in</a></p>
+    </form>
+
+    <!-- Screen B: set a new password (token in query string) -->
+    <form class="auth-card hidden" id="set-card">
+      <div class="brand"><span class="logo">I</span><h1>Set new password</h1></div>
+      <p class="subtitle">Choose a new password for your account.</p>
+
+      <div class="inline-ok" id="set-ok"></div>
+      <div class="inline-error" id="set-error"></div>
+
+      <div class="field">
+        <label for="s-pass">New password</label>
+        <input id="s-pass" type="password" placeholder="••••••••" required minlength="8">
+      </div>
+      <div class="field">
+        <label for="s-confirm">Confirm password</label>
+        <input id="s-confirm" type="password" placeholder="••••••••" required minlength="8">
+      </div>
+
+      <button class="btn btn-block" type="submit" id="set-submit">Update password</button>
+      <p class="subtitle" style="margin-top:18px; text-align:center;"><a href="index.html">Back to sign in</a></p>
+    </form>
+
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      var token = App.qs("token");
+
+      var requestCard = document.getElementById("request-card");
+      var setCard = document.getElementById("set-card");
+
+      if (token) {
+        requestCard.classList.add("hidden");
+        setCard.classList.remove("hidden");
+        wireSetForm(token);
+      } else {
+        wireRequestForm();
+      }
+
+      // ---- Screen A ----
+      function wireRequestForm() {
+        var okEl = document.getElementById("request-ok");
+        var errEl = document.getElementById("request-error");
+        var btn = document.getElementById("request-submit");
+
+        requestCard.addEventListener("submit", function (e) {
+          e.preventDefault();
+          App.hideInline(okEl); App.hideInline(errEl);
+          btn.disabled = true; btn.textContent = "Sending…";
+
+          window.api.post("/auth/password_reset", {
+            tenant_slug: document.getElementById("r-slug").value.trim(),
+            email: document.getElementById("r-email").value.trim()
+          }).then(function () {
+            // Server always 204 (no enumeration) — show a neutral confirmation.
+            App.showInline(okEl, "If that account exists, reset instructions are on the way. Check your inbox.", true);
+            requestCard.reset();
+          }).catch(function () {
+            // Even on transport errors keep the message neutral.
+            App.showInline(okEl, "If that account exists, reset instructions are on the way. Check your inbox.", true);
+          }).finally(function () {
+            btn.disabled = false; btn.textContent = "Send reset link";
+          });
+        });
+      }
+
+      // ---- Screen B ----
+      function wireSetForm(tok) {
+        var okEl = document.getElementById("set-ok");
+        var errEl = document.getElementById("set-error");
+        var btn = document.getElementById("set-submit");
+
+        setCard.addEventListener("submit", function (e) {
+          e.preventDefault();
+          App.hideInline(okEl); App.hideInline(errEl);
+
+          var pass = document.getElementById("s-pass").value;
+          var confirm = document.getElementById("s-confirm").value;
+          if (pass !== confirm) {
+            App.showInline(errEl, "Passwords do not match.");
+            return;
+          }
+          btn.disabled = true; btn.textContent = "Updating…";
+
+          window.api.put("/auth/password_reset/" + encodeURIComponent(tok), { password: pass })
+            .then(function () {
+              App.showInline(okEl, "Password updated. Redirecting to sign in…", true);
+              setTimeout(function () { window.location.href = "index.html"; }, 1500);
+            })
+            .catch(function (err) {
+              var msg = "This reset link is invalid or has expired. Request a new one.";
+              if (err && err.payload && err.payload.error === "validation_failed") {
+                msg = App.describeError(err);
+              }
+              App.showInline(errEl, msg);
+              btn.disabled = false; btn.textContent = "Update password";
+            });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

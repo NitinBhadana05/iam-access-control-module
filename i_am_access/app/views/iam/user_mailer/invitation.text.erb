@@ -1,0 +1,12 @@
+Hello <%= @user.full_name.presence || @user.email %>,
+
+You've been invited to Substitute Scheduling.
+
+To activate your account and set your password, open the link below:
+
+<%= @app_url %>/set_password/<%= @token %>
+
+This link will expire soon. If you weren't expecting this invitation you can
+safely ignore this email.
+
+-- The Substitute Scheduling Team

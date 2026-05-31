@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users — IAM Console</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="content">
+    <div class="panel" style="margin-top:0;">
+      <div class="panel-head">
+        <h2>User management</h2>
+        <div class="spacer"></div>
+        <a class="btn btn-ghost btn-sm" id="export-csv" href="#">Export CSV</a>
+        <button class="btn btn-sm" id="invite-btn">+ Invite user</button>
+      </div>
+
+      <div class="panel-body">
+        <div class="filters">
+          <div class="field">
+            <label>Status</label>
+            <select id="f-status">
+              <option value="">All</option>
+              <option value="active">Active</option>
+              <option value="invited">Invited</option>
+              <option value="locked">Locked</option>
+              <option value="deactivated">Deactivated</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Role</label>
+            <select id="f-role"><option value="">All roles</option></select>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="apply-filters">Apply</button>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="users-body"><tr><td colspan="6" class="loading">Loading…</td></tr></tbody>
+      </table>
+
+      <div class="pagination">
+        <span id="page-info">—</span>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" id="prev-btn" disabled>Previous</button>
+        <button class="btn btn-ghost btn-sm" id="next-btn" disabled>Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invite modal -->
+  <div class="modal-overlay" id="invite-modal">
+    <form class="modal" id="invite-form">
+      <div class="modal-head"><h2>Invite user</h2><span class="x" id="invite-close">&times;</span></div>
+      <div class="modal-body">
+        <div class="inline-error" id="invite-error"></div>
+        <div class="field">
+          <label for="i-name">Full name</label>
+          <input id="i-name" type="text" placeholder="Jane Doe" required>
+        </div>
+        <div class="field">
+          <label for="i-email">Email</label>
+          <input id="i-email" type="email" placeholder="jane@school.edu" required>
+        </div>
+        <div class="field">
+          <label for="i-role">Role</label>
+          <select id="i-role" required></select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="invite-cancel">Cancel</button>
+        <button type="submit" class="btn" id="invite-submit">Send invitation</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      if (!App.requireAuth()) return;
+      App.renderShell("users", "Users");
+
+      var state = { page: 1, per_page: 25, total_pages: 1 };
+      var rolesCache = [];
+
+      var body = document.getElementById("users-body");
+      var pageInfo = document.getElementById("page-info");
+      var prevBtn = document.getElementById("prev-btn");
+      var nextBtn = document.getElementById("next-btn");
+
+      // ---- Roles for filters + invite ----
+      function loadRoles() {
+        return window.api.get("/roles").then(function (resp) {
+          rolesCache = (resp && (resp.roles || resp.data || resp)) || [];
+          if (!Array.isArray(rolesCache)) rolesCache = [];
+          var optsAll = '<option value="">All roles</option>' + rolesCache.map(function (r) {
+            return '<option value="' + App.escapeHtml(r.name) + '">' + App.titleize(r.name) + "</option>";
+          }).join("");
+          var optsPick = rolesCache.map(function (r) {
+            return '<option value="' + App.escapeHtml(r.name) + '">' + App.titleize(r.name) + "</option>";
+          }).join("");
+          document.getElementById("f-role").innerHTML = optsAll;
+          document.getElementById("i-role").innerHTML = optsPick;
+        }).catch(function () {});
+      }
+
+      // ---- Load users ----
+      function buildQuery() {
+        var p = new URLSearchParams();
+        p.set("page", state.page);
+        p.set("per_page", state.per_page);
+        var st = document.getElementById("f-status").value;
+        var rl = document.getElementById("f-role").value;
+        if (st) p.set("status", st);
+        if (rl) p.set("role", rl);
+        return p.toString();
+      }
+
+      function loadUsers() {
+        body.innerHTML = '<tr><td colspan="6" class="loading">Loading…</td></tr>';
+        window.api.get("/users?" + buildQuery()).then(function (resp) {
+          var rows = (resp && (resp.users || resp.data || resp.records)) || [];
+          if (!Array.isArray(rows)) rows = [];
+          var meta = (resp && resp.meta) || {};
+          state.total_pages = meta.total_pages || 1;
+          state.page = meta.current_page || state.page;
+
+          if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="6" class="empty">No users match these filters.</td></tr>';
+          } else {
+            body.innerHTML = rows.map(renderRow).join("");
+            wireRowActions();
+          }
+          var total = meta.total_count != null ? meta.total_count : rows.length;
+          pageInfo.textContent = "Page " + state.page + " of " + state.total_pages + " · " + total + " users";
+          prevBtn.disabled = state.page <= 1;
+          nextBtn.disabled = state.page >= state.total_pages;
+        }).catch(function (err) {
+          body.innerHTML = '<tr><td colspan="6" class="empty">Failed to load users.</td></tr>';
+          App.errorToast(App.describeError(err));
+        });
+      }
+
+      function userRole(u) {
+        if (u.role) return u.role;
+        if (Array.isArray(u.roles)) {
+          return u.roles.map(function (r) { return typeof r === "string" ? r : (r && r.name); }).filter(Boolean).join(", ");
+        }
+        return "";
+      }
+
+      function renderRow(u) {
+        return "<tr>" +
+          "<td>" + App.escapeHtml(u.full_name || "—") + "</td>" +
+          '<td class="mono">' + App.escapeHtml(u.email || "—") + "</td>" +
+          "<td>" + App.titleize(userRole(u)) + "</td>" +
+          "<td>" + App.statusBadge(u.status) + "</td>" +
+          '<td class="muted">' + App.formatDate(u.last_login_at) + "</td>" +
+          '<td><div class="row-actions">' +
+            '<button class="btn btn-ghost btn-sm act-reset" data-id="' + u.id + '" data-email="' + App.escapeHtml(u.email || "") + '">Reset</button>' +
+            (u.status === "deactivated" ? "" :
+              '<button class="btn btn-danger btn-sm act-deact" data-id="' + u.id + '" data-name="' + App.escapeHtml(u.full_name || u.email || "") + '">Deactivate</button>') +
+          "</div></td>" +
+        "</tr>";
+      }
+
+      function wireRowActions() {
+        body.querySelectorAll(".act-deact").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-id");
+            if (!confirm("Deactivate " + b.getAttribute("data-name") + "? Their sessions will be revoked.")) return;
+            window.api.del("/users/" + id)
+              .then(function () { App.successToast("User deactivated."); loadUsers(); })
+              .catch(function (err) { App.errorToast(App.describeError(err)); });
+          });
+        });
+        body.querySelectorAll(".act-reset").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var email = b.getAttribute("data-email");
+            var slug = (window.api.user() && window.api.user().tenant_slug) || "";
+            window.api.post("/auth/password_reset", { email: email, tenant_slug: slug })
+              .then(function () { App.successToast("Password reset email sent to " + email + "."); })
+              .catch(function () { App.successToast("Password reset requested for " + email + "."); });
+          });
+        });
+      }
+
+      prevBtn.addEventListener("click", function () { if (state.page > 1) { state.page--; loadUsers(); } });
+      nextBtn.addEventListener("click", function () { if (state.page < state.total_pages) { state.page++; loadUsers(); } });
+      document.getElementById("apply-filters").addEventListener("click", function () { state.page = 1; loadUsers(); });
+      document.getElementById("f-status").addEventListener("change", function () { state.page = 1; loadUsers(); });
+      document.getElementById("f-role").addEventListener("change", function () { state.page = 1; loadUsers(); });
+
+      // ---- CSV export (token-authenticated fetch -> blob download) ----
+      document.getElementById("export-csv").addEventListener("click", function (e) {
+        e.preventDefault();
+        window.api.get("/users.csv", { headers: { "Accept": "text/csv" } }).then(function (csv) {
+          downloadCsv(csv, "users.csv");
+        }).catch(function (err) { App.errorToast(App.describeError(err)); });
+      });
+
+      function downloadCsv(text, filename) {
+        var blob = new Blob([text], { type: "text/csv" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      // ---- Invite modal ----
+      var modal = document.getElementById("invite-modal");
+      var inviteErr = document.getElementById("invite-error");
+      function openModal() { App.hideInline(inviteErr); document.getElementById("invite-form").reset(); modal.classList.add("show"); }
+      function closeModal() { modal.classList.remove("show"); }
+      document.getElementById("invite-btn").addEventListener("click", openModal);
+      document.getElementById("invite-close").addEventListener("click", closeModal);
+      document.getElementById("invite-cancel").addEventListener("click", closeModal);
+      modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+
+      document.getElementById("invite-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        App.hideInline(inviteErr);
+        var btn = document.getElementById("invite-submit");
+        btn.disabled = true;
+        window.api.post("/users", {
+          full_name: document.getElementById("i-name").value.trim(),
+          email: document.getElementById("i-email").value.trim(),
+          role: document.getElementById("i-role").value
+        }).then(function () {
+          App.successToast("Invitation sent.");
+          closeModal();
+          state.page = 1; loadUsers();
+        }).catch(function (err) {
+          App.showInline(inviteErr, App.describeError(err));
+        }).finally(function () { btn.disabled = false; });
+      });
+
+      // ---- boot ----
+      loadRoles().then(loadUsers);
+    })();
+  </script>
+</body>
+</html>

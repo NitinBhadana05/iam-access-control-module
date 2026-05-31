@@ -1,0 +1,17 @@
+en:
+  errors:
+    invalid_credentials: "invalid_credentials"
+    account_locked: "account_locked"
+    tenant_not_found: "tenant_not_found"
+    validation_failed: "validation_failed"
+    forbidden: "forbidden"
+    unauthorized: "unauthorized"
+    token_expired: "token_expired"
+    token_invalid: "token_invalid"
+    not_found: "not_found"
+  iam:
+    mailer:
+      invitation:
+        subject: "You've been invited"
+      password_reset:
+        subject: "Reset your password"
