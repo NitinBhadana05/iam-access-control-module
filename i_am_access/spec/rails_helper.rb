@@ -48,7 +48,7 @@ RSpec.configure do |config|
   config.before(:each, type: :request) do
     # Request specs may rely on truncation since live-streaming controllers
     # use a separate connection and would not see transactional rows.
-    DatabaseCleaner.strategy = :truncation, { except: %w[iam_roles iam_permissions iam_role_permissions] }
+    DatabaseCleaner.strategy = :truncation, { except: %w[roles permissions role_permissions] }
   end
 
   config.before(:each) do

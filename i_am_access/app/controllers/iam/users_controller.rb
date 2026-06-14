@@ -35,6 +35,7 @@ module Iam
       role = find_role!(invite_params[:role])
 
       user = nil
+      raw_invite_token = nil
       Iam::User.with_tenant(Current.tenant) do
         user = Iam::User.new(
           email: invite_params[:email],
@@ -42,12 +43,18 @@ module Iam
           status: "invited",
           tenant_id: Current.tenant.id
         )
+        # A random password no one knows; the invitee sets their own via the
+        # set-password token below.
         user.password = SecureRandom.base58(24)
         user.save!
         assign_role!(user, role)
+
+        # Reuse the password-reset token as the initial set-password token. Only
+        # the raw value is emailed; the row stores its SHA256 digest.
+        raw_invite_token, = Iam::PasswordResetToken.issue(user)
       end
 
-      Iam::AccountActivationMailerJob.perform_later(user.id)
+      Iam::AccountActivationMailerJob.perform_later(user_id: user.id, raw_invite_token: raw_invite_token)
       Iam::NotificationDispatchJob.perform_later(
         tenant_id: Current.tenant.id,
         user_id: user.id,
@@ -70,6 +77,9 @@ module Iam
       changes = {}
       changes[:full_name] = update_params[:full_name] if update_params.key?(:full_name)
       changes[:status]    = update_params[:status]    if update_params.key?(:status)
+      # Reactivating (e.g. from locked/deactivated) clears the lockout counter so
+      # the user can authenticate again.
+      changes[:failed_login_attempts] = 0 if changes[:status] == Iam::User::ACTIVE
 
       role_changed = false
       Iam::User.with_tenant(Current.tenant) do

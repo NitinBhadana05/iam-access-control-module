@@ -100,7 +100,9 @@ module Iam
       if tenant
         user = Iam::User.with_tenant(tenant) { Iam::User.find_by(email: params[:email]) }
         if user
-          Iam::PasswordResetMailerJob.perform_later(user.id)
+          # Only the raw token is emailed; the row stores its SHA256 digest.
+          raw_reset_token, = Iam::PasswordResetToken.issue(user)
+          Iam::PasswordResetMailerJob.perform_later(user_id: user.id, raw_reset_token: raw_reset_token)
         end
       end
 
@@ -122,16 +124,24 @@ module Iam
       Current.user = user
 
       user.password = params[:password].to_s
-      # Reset / unlock the account so the user can immediately authenticate.
       user.failed_login_attempts = 0
-      user.status = "active" if user.status == "locked"
+      # Successfully consuming the emailed token proves the user controls that
+      # mailbox, so an invited (email-unverified) OR locked account is activated
+      # and can authenticate immediately. This closes the signup -> verify-email
+      # -> activate loop for invited users.
+      was_invited = user.status == "invited"
+      user.status = "active" if %w[invited locked].include?(user.status)
 
       if user.save
         record.update!(used_at: Time.current)
         # Invalidate any outstanding refresh tokens after a credential change.
         revoke_all_refresh_tokens(user)
-        audit!("password.reset", email: user.email)
-        render json: { status: "password_reset" }, status: :ok
+        if was_invited
+          audit!("account.activated", email: user.email)
+        else
+          audit!("password.reset", email: user.email)
+        end
+        render json: { status: was_invited ? "account_activated" : "password_reset" }, status: :ok
       else
         render_error("validation_failed", :bad_request, validation_details(user))
       end

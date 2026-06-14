@@ -29,12 +29,14 @@ module Iam
           exp: now + ACCESS_TTL
         }
 
-        access_token  = JWT.encode(payload, secret, ALGORITHM)
-        refresh_token = Iam::RefreshToken.issue(user)
+        access_token = JWT.encode(payload, secret, ALGORITHM)
+        # RefreshToken.issue returns [raw_token, record]; the client only ever
+        # sees the raw token (the record stores only its SHA256 digest).
+        raw_refresh_token, _record = Iam::RefreshToken.issue(user)
 
         {
           access_token: access_token,
-          refresh_token: refresh_token,
+          refresh_token: raw_refresh_token,
           expires_in: ACCESS_TTL
         }
       end

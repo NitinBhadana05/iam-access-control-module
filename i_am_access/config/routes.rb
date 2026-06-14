@@ -22,18 +22,36 @@ Rails.application.routes.draw do
         post   "auth/password_reset",        to: "auth#password_reset_request"
         put    "auth/password_reset/:token", to: "auth#password_reset"
 
+        # ----- Current-user profile ------------------------------------------
+        # Controller: Iam::ProfileController
+        get   "me", to: "profile#show"
+        patch "me", to: "profile#update"
+        put   "me", to: "profile#update"
+
         # ----- Users (incl. streamed CSV via format) -------------------------
         # Controller: Iam::UsersController
-        resources :users, only: %i[index create update destroy]
+        # Default to JSON so a plain `/users` request (no Accept header) is not a
+        # 406 under respond_to; `/users.csv` still overrides via the extension.
+        resources :users, only: %i[index create update destroy], defaults: { format: :json }
         # GET /api/v1/users.csv  ->  Iam::UsersController#index (format: :csv)
 
-        # ----- Roles ---------------------------------------------------------
-        # Controller: Iam::RolesController
-        resources :roles, only: %i[index]
+        # ----- Roles & permissions (RBAC administration) ---------------------
+        # Controller: Iam::RolesController / Iam::PermissionsController
+        resources :roles, only: %i[index create update] do
+          member do
+            post   "permissions",                to: "roles#grant_permission"
+            delete "permissions/:permission_id", to: "roles#revoke_permission"
+          end
+        end
+        resources :permissions, only: %i[index]
+
+        # ----- Tenants (platform administration) -----------------------------
+        # Controller: Iam::TenantsController
+        resources :tenants, only: %i[index show create update]
 
         # ----- Audit logs (incl. streamed CSV) -------------------------------
         # Controller: Iam::AuditLogsController
-        resources :audit_logs, only: %i[index]
+        resources :audit_logs, only: %i[index], defaults: { format: :json }
         # GET /api/v1/audit_logs.csv -> Iam::AuditLogsController#index (format: :csv)
 
         # ----- Notifications -------------------------------------------------

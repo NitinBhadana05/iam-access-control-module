@@ -22,6 +22,12 @@ gem "bcrypt", "~> 3.1.20"
 # API / CORS
 gem "rack-cors", "~> 2.0"
 
+# Request throttling / abuse protection (brute-force login defence)
+gem "rack-attack", "~> 6.7"
+
+# CSV export (audit_logs / users). No longer a default gem as of Ruby 3.4.
+gem "csv", "~> 3.3"
+
 # Boot performance
 gem "bootsnap", ">= 1.18.4", require: false
 

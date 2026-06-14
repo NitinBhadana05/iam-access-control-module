@@ -23,16 +23,19 @@ module Iam
     end
 
     # Append an audit entry. Safe to call from background workers without a
-    # tenant in scope (this model is not tenant-default-scoped).
-    def self.record!(event_type:, tenant:, user: nil, ip: nil, ua: nil, metadata: {})
+    # tenant in scope (this model is not tenant-default-scoped). Identifiers are
+    # passed as foreign-key ids (tenant_id/user_id) so no association load is
+    # required on the worker. `occurred_at` defaults to now when not supplied.
+    def self.record!(event_type:, tenant_id:, user_id: nil, ip_address: nil, user_agent: nil,
+                     metadata: {}, occurred_at: nil)
       create!(
         event_type: event_type,
-        tenant: tenant,
-        user: user,
-        ip_address: ip,
-        user_agent: ua,
+        tenant_id: tenant_id,
+        user_id: user_id,
+        ip_address: ip_address,
+        user_agent: user_agent,
         metadata: metadata || {},
-        occurred_at: Time.current
+        occurred_at: occurred_at || Time.current
       )
     end
 

@@ -31,9 +31,14 @@ teacher        = roles.fetch("teacher")
 
 %w[read create update delete].each { |a| grant(platform_admin, "user", a, "any_tenant") }
 grant(platform_admin, "role", "read", "any_tenant")
+grant(platform_admin, "role", "create", "any_tenant")
+grant(platform_admin, "role", "update", "any_tenant")
+grant(platform_admin, "permission", "read", "any_tenant")
+grant(platform_admin, "permission", "assign", "any_tenant")
 grant(platform_admin, "audit_log", "read", "any_tenant")
 grant(platform_admin, "audit_log", "export", "any_tenant")
 grant(platform_admin, "tenant", "read", "any_tenant")
+grant(platform_admin, "tenant", "create", "any_tenant")
 grant(platform_admin, "tenant", "update", "any_tenant")
 grant(platform_admin, "notification", "read", "any_tenant")
 

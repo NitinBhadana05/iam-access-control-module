@@ -178,7 +178,7 @@ RSpec.describe "Iam Auth API", type: :request do
       raw = SecureRandom.urlsafe_base64(48)
       Iam::PasswordResetToken.unscoped do
         Iam::PasswordResetToken.create!(
-          user_id: user.id,
+          user: user,
           token_digest: Digest::SHA256.hexdigest(raw),
           expires_at: 1.hour.from_now
         )
@@ -196,7 +196,7 @@ RSpec.describe "Iam Auth API", type: :request do
       raw = SecureRandom.urlsafe_base64(48)
       Iam::PasswordResetToken.unscoped do
         Iam::PasswordResetToken.create!(
-          user_id: user.id,
+          user: user,
           token_digest: Digest::SHA256.hexdigest(raw),
           expires_at: 1.hour.ago
         )

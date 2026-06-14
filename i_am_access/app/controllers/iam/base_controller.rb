@@ -15,6 +15,9 @@ module Iam
   # `skip_before_action :authenticate_request, only: %i[...]` (and, where the
   # tenant is resolved differently, `:set_current_tenant`).
   class BaseController < ActionController::API
+    # ActionController::API omits MimeResponds; the users/audit_logs index
+    # actions need `respond_to`/format negotiation for their JSON + CSV exports.
+    include ActionController::MimeResponds
     include Iam::Concerns::Paginatable
 
     before_action :set_request_id

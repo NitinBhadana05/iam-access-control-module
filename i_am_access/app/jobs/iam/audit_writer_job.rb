@@ -11,15 +11,16 @@ module Iam
   class AuditWriterJob < ApplicationJob
     queue_as :critical
 
-    def perform(event_type:, tenant_id:, user_id: nil, ip: nil, ua: nil, metadata: {})
+    def perform(event_type:, tenant_id:, user_id: nil, ip_address: nil, user_agent: nil,
+                metadata: {}, occurred_at: nil)
       Iam::AuditLog.record!(
         event_type: event_type,
         tenant_id: tenant_id,
         user_id: user_id,
-        ip_address: ip,
-        user_agent: ua,
+        ip_address: ip_address,
+        user_agent: user_agent,
         metadata: metadata || {},
-        occurred_at: Time.current
+        occurred_at: occurred_at
       )
     end
   end
